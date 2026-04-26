@@ -1,0 +1,5 @@
+[
+  { "id": 1, "title": "JavaScript高级程序设计", "author": "Nicholas C. Zakas", "isbn": "9787115545381", "publishedDate": "2020-10-01" },
+  { "id": 2, "title": "Vue.js设计与实现", "author": "霍春阳", "isbn": "9787115583864", "publishedDate": "2022-01-01" },
+  { "id": 3, "title": "Node.js实战", "author": "Mike Cantelon", "isbn": "9787115352460", "publishedDate": "2014-06-01" }
+]
