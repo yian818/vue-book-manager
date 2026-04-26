@@ -1,23 +1,45 @@
 const { createApp } = Vue;
 
 const API_BASE_URL = 'http://localhost:3000/api';
+const DEBOUNCE_DELAY = 300;
+
+function debounce(func, wait) {
+  let timeout;
+  return function executedFunction(...args) {
+    const later = () => {
+      clearTimeout(timeout);
+      func(...args);
+    };
+    clearTimeout(timeout);
+    timeout = setTimeout(later, wait);
+  };
+}
 
 createApp({
   data() {
     return {
       books: [],
-      loading: false,
-      submitting: false,
+      
+      loadingStates: {
+        list: false,
+        search: false,
+        add: false,
+        update: false,
+        delete: false
+      },
+      
       searchKeyword: '',
       message: '',
       messageType: 'success',
       messageTimeout: null,
+      
       newBook: {
         title: '',
         author: '',
         isbn: '',
         publishedDate: ''
       },
+      
       showEditModal: false,
       editBook: {
         id: null,
@@ -26,14 +48,72 @@ createApp({
         isbn: '',
         publishedDate: ''
       },
+      
       showDeleteModal: false,
-      deleteBook: null
+      deleteBook: null,
+      
+      abortControllers: {
+        list: null,
+        search: null,
+        add: null,
+        update: null,
+        delete: null
+      },
+      
+      searchTimer: null
     };
   },
+  
+  computed: {
+    isLoading() {
+      return this.loadingStates.list || this.loadingStates.search;
+    },
+    
+    isSubmitting() {
+      return this.loadingStates.add || this.loadingStates.update || this.loadingStates.delete;
+    }
+  },
+  
+  beforeUnmount() {
+    this.cleanupAllControllers();
+    if (this.messageTimeout) {
+      clearTimeout(this.messageTimeout);
+    }
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+    }
+  },
+  
   mounted() {
     this.loadBooks();
   },
+  
   methods: {
+    cleanupController(type) {
+      if (this.abortControllers[type]) {
+        this.abortControllers[type].abort();
+        this.abortControllers[type] = null;
+      }
+    },
+    
+    cleanupAllControllers() {
+      Object.keys(this.abortControllers).forEach(type => {
+        this.cleanupController(type);
+      });
+    },
+    
+    createAbortController(type) {
+      this.cleanupController(type);
+      this.abortControllers[type] = new AbortController();
+      return this.abortControllers[type].signal;
+    },
+    
+    setLoading(type, value) {
+      if (this.loadingStates.hasOwnProperty(type)) {
+        this.loadingStates[type] = value;
+      }
+    },
+    
     showMessage(msg, type = 'success', duration = 4000) {
       if (this.messageTimeout) {
         clearTimeout(this.messageTimeout);
@@ -80,10 +160,37 @@ createApp({
       }
     },
     
+    handleRequestError(error, operation) {
+      if (error.name === 'AbortError') {
+        console.log(`${operation} 请求已取消`);
+        return;
+      }
+      
+      console.error(`${operation} 失败:`, error);
+      
+      if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
+        this.showMessage('连接后端服务器失败，请确保后端服务已启动 (http://localhost:3000)', 'error');
+      } else if (error.status === 429) {
+        this.showMessage('请求过于频繁，请稍后再试', 'warning');
+      } else {
+        this.showMessage(`${operation}失败：${error.message || '未知错误'}`, 'error');
+      }
+    },
+    
     async loadBooks() {
-      this.loading = true;
+      if (this.loadingStates.list) return;
+      
+      this.setLoading('list', true);
+      const signal = this.createAbortController('list');
+      
       try {
-        const response = await fetch(`${API_BASE_URL}/books`);
+        const response = await fetch(`${API_BASE_URL}/books`, {
+          signal,
+          headers: {
+            'Content-Type': 'application/json'
+          }
+        });
+        
         const result = await this.handleResponse(response);
         
         if (result.success) {
@@ -91,10 +198,9 @@ createApp({
           this.searchKeyword = '';
         }
       } catch (error) {
-        console.error('加载图书列表失败:', error);
-        this.showMessage('连接后端服务器失败，请确保后端服务已启动 (http://localhost:3000)', 'error');
+        this.handleRequestError(error, '加载图书列表');
       } finally {
-        this.loading = false;
+        this.setLoading('list', false);
       }
     },
     
@@ -104,35 +210,72 @@ createApp({
         return;
       }
       
-      this.loading = true;
-      try {
-        const response = await fetch(
-          `${API_BASE_URL}/books/search?keyword=${encodeURIComponent(this.searchKeyword.trim())}`
-        );
-        const result = await this.handleResponse(response);
-        
-        if (result.success) {
-          this.books = result.data || [];
-        }
-      } catch (error) {
-        console.error('搜索图书失败:', error);
-        this.showMessage('连接后端服务器失败，请确保后端服务已启动', 'error');
-      } finally {
-        this.loading = false;
+      if (this.searchTimer) {
+        clearTimeout(this.searchTimer);
       }
+      
+      this.searchTimer = setTimeout(async () => {
+        if (this.loadingStates.search) return;
+        
+        this.setLoading('search', true);
+        const signal = this.createAbortController('search');
+        
+        try {
+          const response = await fetch(
+            `${API_BASE_URL}/books/search?keyword=${encodeURIComponent(this.searchKeyword.trim())}`,
+            {
+              signal,
+              headers: {
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          const result = await this.handleResponse(response);
+          
+          if (result.success) {
+            this.books = result.data || [];
+          }
+        } catch (error) {
+          this.handleRequestError(error, '搜索图书');
+        } finally {
+          this.setLoading('search', false);
+        }
+      }, DEBOUNCE_DELAY);
     },
     
     async addBook() {
-      if (this.submitting) return;
+      if (this.loadingStates.add || this.isSubmitting) return;
       
-      this.submitting = true;
+      if (!this.newBook.title || !this.newBook.title.trim()) {
+        this.showMessage('请输入书名', 'warning');
+        return;
+      }
+      if (!this.newBook.author || !this.newBook.author.trim()) {
+        this.showMessage('请输入作者', 'warning');
+        return;
+      }
+      if (!this.newBook.isbn || !this.newBook.isbn.trim()) {
+        this.showMessage('请输入ISBN', 'warning');
+        return;
+      }
+      
+      this.setLoading('add', true);
+      const signal = this.createAbortController('add');
+      
       try {
         const response = await fetch(`${API_BASE_URL}/books`, {
           method: 'POST',
+          signal,
           headers: {
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify(this.newBook)
+          body: JSON.stringify({
+            title: this.newBook.title,
+            author: this.newBook.author,
+            isbn: this.newBook.isbn,
+            publishedDate: this.newBook.publishedDate || null
+          })
         });
         
         const result = await this.handleResponse(response);
@@ -148,14 +291,15 @@ createApp({
           await this.loadBooks();
         }
       } catch (error) {
-        console.error('添加图书失败:', error);
-        this.showMessage('连接后端服务器失败，请确保后端服务已启动', 'error');
+        this.handleRequestError(error, '添加图书');
       } finally {
-        this.submitting = false;
+        this.setLoading('add', false);
       }
     },
     
     openEditModal(book) {
+      if (this.isSubmitting) return;
+      
       this.editBook = {
         id: book.id,
         title: book.title,
@@ -178,12 +322,28 @@ createApp({
     },
     
     async updateBook() {
-      if (this.submitting || !this.editBook.id) return;
+      if (this.loadingStates.update || this.isSubmitting || !this.editBook.id) return;
       
-      this.submitting = true;
+      if (!this.editBook.title || !this.editBook.title.trim()) {
+        this.showMessage('请输入书名', 'warning');
+        return;
+      }
+      if (!this.editBook.author || !this.editBook.author.trim()) {
+        this.showMessage('请输入作者', 'warning');
+        return;
+      }
+      if (!this.editBook.isbn || !this.editBook.isbn.trim()) {
+        this.showMessage('请输入ISBN', 'warning');
+        return;
+      }
+      
+      this.setLoading('update', true);
+      const signal = this.createAbortController('update');
+      
       try {
         const response = await fetch(`${API_BASE_URL}/books/${this.editBook.id}`, {
           method: 'PUT',
+          signal,
           headers: {
             'Content-Type': 'application/json'
           },
@@ -202,14 +362,15 @@ createApp({
           await this.loadBooks();
         }
       } catch (error) {
-        console.error('更新图书失败:', error);
-        this.showMessage('连接后端服务器失败，请确保后端服务已启动', 'error');
+        this.handleRequestError(error, '更新图书');
       } finally {
-        this.submitting = false;
+        this.setLoading('update', false);
       }
     },
     
     confirmDelete(book) {
+      if (this.isSubmitting) return;
+      
       this.deleteBook = book;
       this.showDeleteModal = true;
     },
@@ -220,12 +381,18 @@ createApp({
     },
     
     async deleteBook() {
-      if (this.submitting || !this.deleteBook) return;
+      if (this.loadingStates.delete || this.isSubmitting || !this.deleteBook) return;
       
-      this.submitting = true;
+      this.setLoading('delete', true);
+      const signal = this.createAbortController('delete');
+      
       try {
         const response = await fetch(`${API_BASE_URL}/books/${this.deleteBook.id}`, {
-          method: 'DELETE'
+          method: 'DELETE',
+          signal,
+          headers: {
+            'Content-Type': 'application/json'
+          }
         });
         
         const result = await this.handleResponse(response);
@@ -235,10 +402,9 @@ createApp({
           await this.loadBooks();
         }
       } catch (error) {
-        console.error('删除图书失败:', error);
-        this.showMessage('连接后端服务器失败，请确保后端服务已启动', 'error');
+        this.handleRequestError(error, '删除图书');
       } finally {
-        this.submitting = false;
+        this.setLoading('delete', false);
       }
     }
   }

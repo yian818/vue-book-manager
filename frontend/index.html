@@ -22,9 +22,16 @@
             v-model="searchKeyword" 
             placeholder="请输入书名、作者或ISBN进行搜索..."
             @keyup.enter="searchBooks"
+            :disabled="isLoading"
           >
-          <button @click="searchBooks" class="btn-search">搜索</button>
-          <button @click="loadBooks" class="btn-reset">显示全部</button>
+          <button @click="searchBooks" class="btn-search" :disabled="isLoading">
+            <span v-if="loadingStates.search">搜索中...</span>
+            <span v-else>搜索</span>
+          </button>
+          <button @click="loadBooks" class="btn-reset" :disabled="isLoading">
+            <span v-if="loadingStates.list">加载中...</span>
+            <span v-else>显示全部</span>
+          </button>
         </div>
       </section>
 
@@ -40,6 +47,7 @@
                 v-model="newBook.title" 
                 required 
                 placeholder="请输入书名"
+                :disabled="isSubmitting"
               >
             </div>
             <div class="form-group">
@@ -50,6 +58,7 @@
                 v-model="newBook.author" 
                 required 
                 placeholder="请输入作者"
+                :disabled="isSubmitting"
               >
             </div>
           </div>
@@ -62,6 +71,7 @@
                 v-model="newBook.isbn" 
                 required 
                 placeholder="请输入ISBN"
+                :disabled="isSubmitting"
               >
             </div>
             <div class="form-group">
@@ -70,18 +80,23 @@
                 type="date" 
                 id="publishedDate" 
                 v-model="newBook.publishedDate"
+                :disabled="isSubmitting"
               >
             </div>
           </div>
-          <button type="submit" class="btn-add" :disabled="submitting">
-            {{ submitting ? '添加中...' : '添加图书' }}
+          <button type="submit" class="btn-add" :disabled="isSubmitting">
+            <span v-if="loadingStates.add">
+              <span class="btn-spinner"></span>
+              添加中...
+            </span>
+            <span v-else>添加图书</span>
           </button>
         </form>
       </section>
 
       <section class="book-list-section">
         <h2>📖 图书列表 ({{ books.length }} 本)</h2>
-        <div v-if="loading" class="loading">
+        <div v-if="isLoading" class="loading">
           <div class="spinner"></div>
           <span>加载中...</span>
         </div>
@@ -107,10 +122,10 @@
               <td>{{ book.isbn }}</td>
               <td>{{ book.publishedDate || '-' }}</td>
               <td>
-                <button @click="openEditModal(book)" class="btn-edit" :disabled="submitting">
+                <button @click="openEditModal(book)" class="btn-edit" :disabled="isSubmitting">
                   ✏️ 编辑
                 </button>
-                <button @click="confirmDelete(book)" class="btn-delete" :disabled="submitting">
+                <button @click="confirmDelete(book)" class="btn-delete" :disabled="isSubmitting">
                   🗑️ 删除
                 </button>
               </td>
@@ -129,7 +144,7 @@
         <div class="modal">
           <div class="modal-header">
             <h3>✏️ 编辑图书</h3>
-            <button @click="closeEditModal" class="modal-close">✕</button>
+            <button @click="closeEditModal" class="modal-close" :disabled="loadingStates.update">✕</button>
           </div>
           <div class="modal-body">
             <form @submit.prevent="updateBook" class="edit-form">
@@ -141,6 +156,7 @@
                   v-model="editBook.title" 
                   required 
                   placeholder="请输入书名"
+                  :disabled="loadingStates.update"
                 >
               </div>
               <div class="form-group">
@@ -151,6 +167,7 @@
                   v-model="editBook.author" 
                   required 
                   placeholder="请输入作者"
+                  :disabled="loadingStates.update"
                 >
               </div>
               <div class="form-group">
@@ -161,6 +178,7 @@
                   v-model="editBook.isbn" 
                   required 
                   placeholder="请输入ISBN"
+                  :disabled="loadingStates.update"
                 >
               </div>
               <div class="form-group">
@@ -169,12 +187,17 @@
                   type="date" 
                   id="edit-publishedDate" 
                   v-model="editBook.publishedDate"
+                  :disabled="loadingStates.update"
                 >
               </div>
               <div class="modal-footer">
-                <button type="button" @click="closeEditModal" class="btn-cancel">取消</button>
-                <button type="submit" class="btn-save" :disabled="submitting">
-                  {{ submitting ? '保存中...' : '保存修改' }}
+                <button type="button" @click="closeEditModal" class="btn-cancel" :disabled="loadingStates.update">取消</button>
+                <button type="submit" class="btn-save" :disabled="loadingStates.update">
+                  <span v-if="loadingStates.update">
+                    <span class="btn-spinner"></span>
+                    保存中...
+                  </span>
+                  <span v-else>保存修改</span>
                 </button>
               </div>
             </form>
@@ -186,7 +209,7 @@
         <div class="modal modal-delete">
           <div class="modal-header">
             <h3>⚠️ 确认删除</h3>
-            <button @click="closeDeleteModal" class="modal-close">✕</button>
+            <button @click="closeDeleteModal" class="modal-close" :disabled="loadingStates.delete">✕</button>
           </div>
           <div class="modal-body">
             <div class="delete-warning">
@@ -195,9 +218,13 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button @click="closeDeleteModal" class="btn-cancel">取消</button>
-            <button @click="deleteBook" class="btn-delete-confirm" :disabled="submitting">
-              {{ submitting ? '删除中...' : '确认删除' }}
+            <button @click="closeDeleteModal" class="btn-cancel" :disabled="loadingStates.delete">取消</button>
+            <button @click="deleteBook" class="btn-delete-confirm" :disabled="loadingStates.delete">
+              <span v-if="loadingStates.delete">
+                <span class="btn-spinner"></span>
+                删除中...
+              </span>
+              <span v-else>确认删除</span>
             </button>
           </div>
         </div>
