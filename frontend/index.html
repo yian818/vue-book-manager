@@ -73,14 +73,17 @@
               >
             </div>
           </div>
-          <button type="submit" class="btn-add">添加图书</button>
+          <button type="submit" class="btn-add" :disabled="submitting">
+            {{ submitting ? '添加中...' : '添加图书' }}
+          </button>
         </form>
       </section>
 
       <section class="book-list-section">
         <h2>📖 图书列表 ({{ books.length }} 本)</h2>
         <div v-if="loading" class="loading">
-          加载中...
+          <div class="spinner"></div>
+          <span>加载中...</span>
         </div>
         <div v-else-if="books.length === 0" class="empty">
           <p>暂无图书数据</p>
@@ -93,6 +96,7 @@
               <th>作者</th>
               <th>ISBN</th>
               <th>出版日期</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -102,13 +106,101 @@
               <td>{{ book.author }}</td>
               <td>{{ book.isbn }}</td>
               <td>{{ book.publishedDate || '-' }}</td>
+              <td>
+                <button @click="openEditModal(book)" class="btn-edit" :disabled="submitting">
+                  ✏️ 编辑
+                </button>
+                <button @click="confirmDelete(book)" class="btn-delete" :disabled="submitting">
+                  🗑️ 删除
+                </button>
+              </td>
             </tr>
           </tbody>
         </table>
       </section>
 
       <div v-if="message" class="message" :class="messageType">
-        {{ message }}
+        <span class="message-icon">{{ getMessageIcon() }}</span>
+        <span class="message-text">{{ message }}</span>
+        <button @click="closeMessage" class="message-close">✕</button>
+      </div>
+
+      <div v-if="showEditModal" class="modal-overlay" @click.self="closeEditModal">
+        <div class="modal">
+          <div class="modal-header">
+            <h3>✏️ 编辑图书</h3>
+            <button @click="closeEditModal" class="modal-close">✕</button>
+          </div>
+          <div class="modal-body">
+            <form @submit.prevent="updateBook" class="edit-form">
+              <div class="form-group">
+                <label for="edit-title">书名 *</label>
+                <input 
+                  type="text" 
+                  id="edit-title" 
+                  v-model="editBook.title" 
+                  required 
+                  placeholder="请输入书名"
+                >
+              </div>
+              <div class="form-group">
+                <label for="edit-author">作者 *</label>
+                <input 
+                  type="text" 
+                  id="edit-author" 
+                  v-model="editBook.author" 
+                  required 
+                  placeholder="请输入作者"
+                >
+              </div>
+              <div class="form-group">
+                <label for="edit-isbn">ISBN *</label>
+                <input 
+                  type="text" 
+                  id="edit-isbn" 
+                  v-model="editBook.isbn" 
+                  required 
+                  placeholder="请输入ISBN"
+                >
+              </div>
+              <div class="form-group">
+                <label for="edit-publishedDate">出版日期</label>
+                <input 
+                  type="date" 
+                  id="edit-publishedDate" 
+                  v-model="editBook.publishedDate"
+                >
+              </div>
+              <div class="modal-footer">
+                <button type="button" @click="closeEditModal" class="btn-cancel">取消</button>
+                <button type="submit" class="btn-save" :disabled="submitting">
+                  {{ submitting ? '保存中...' : '保存修改' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="showDeleteModal" class="modal-overlay" @click.self="closeDeleteModal">
+        <div class="modal modal-delete">
+          <div class="modal-header">
+            <h3>⚠️ 确认删除</h3>
+            <button @click="closeDeleteModal" class="modal-close">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="delete-warning">
+              <p>确定要删除图书 <strong>"{{ deleteBook?.title }}"</strong> 吗？</p>
+              <p class="delete-hint">此操作不可撤销</p>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button @click="closeDeleteModal" class="btn-cancel">取消</button>
+            <button @click="deleteBook" class="btn-delete-confirm" :disabled="submitting">
+              {{ submitting ? '删除中...' : '确认删除' }}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
