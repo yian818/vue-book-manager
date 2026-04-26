@@ -1,0 +1,18 @@
+{
+  "name": "book-management-system",
+  "version": "1.0.0",
+  "description": "全栈图书管理系统 - Vue前端 + Node.js/Express后端",
+  "scripts": {
+    "install:backend": "cd backend && npm install",
+    "install:all": "npm run install:backend",
+    "start:backend": "cd backend && npm start",
+    "dev:backend": "cd backend && npm run dev",
+    "start": "npm run start:backend"
+  },
+  "keywords": ["book", "management", "vue", "express", "fullstack"],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}

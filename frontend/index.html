@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>图书管理系统</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <div class="container">
+      <header>
+        <h1>📚 图书管理系统</h1>
+      </header>
+
+      <section class="search-section">
+        <h2>🔍 搜索图书</h2>
+        <div class="search-box">
+          <input 
+            type="text" 
+            v-model="searchKeyword" 
+            placeholder="请输入书名、作者或ISBN进行搜索..."
+            @keyup.enter="searchBooks"
+          >
+          <button @click="searchBooks" class="btn-search">搜索</button>
+          <button @click="loadBooks" class="btn-reset">显示全部</button>
+        </div>
+      </section>
+
+      <section class="add-book-section">
+        <h2>➕ 新增图书</h2>
+        <form @submit.prevent="addBook" class="add-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="title">书名 *</label>
+              <input 
+                type="text" 
+                id="title" 
+                v-model="newBook.title" 
+                required 
+                placeholder="请输入书名"
+              >
+            </div>
+            <div class="form-group">
+              <label for="author">作者 *</label>
+              <input 
+                type="text" 
+                id="author" 
+                v-model="newBook.author" 
+                required 
+                placeholder="请输入作者"
+              >
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="isbn">ISBN *</label>
+              <input 
+                type="text" 
+                id="isbn" 
+                v-model="newBook.isbn" 
+                required 
+                placeholder="请输入ISBN"
+              >
+            </div>
+            <div class="form-group">
+              <label for="publishedDate">出版日期</label>
+              <input 
+                type="date" 
+                id="publishedDate" 
+                v-model="newBook.publishedDate"
+              >
+            </div>
+          </div>
+          <button type="submit" class="btn-add">添加图书</button>
+        </form>
+      </section>
+
+      <section class="book-list-section">
+        <h2>📖 图书列表 ({{ books.length }} 本)</h2>
+        <div v-if="loading" class="loading">
+          加载中...
+        </div>
+        <div v-else-if="books.length === 0" class="empty">
+          <p>暂无图书数据</p>
+        </div>
+        <table v-else class="book-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>书名</th>
+              <th>作者</th>
+              <th>ISBN</th>
+              <th>出版日期</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="book in books" :key="book.id">
+              <td>{{ book.id }}</td>
+              <td>{{ book.title }}</td>
+              <td>{{ book.author }}</td>
+              <td>{{ book.isbn }}</td>
+              <td>{{ book.publishedDate || '-' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div v-if="message" class="message" :class="messageType">
+        {{ message }}
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
